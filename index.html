@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>SkillSync AI App</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Professional Blue & Teal -->
+    <!-- Application Structure Plan: A mobile-first SPA with a new initial state for field selection. This selection dictates which dataset is loaded for the entire user session. The core app structure (bottom tab bar, analyzer workflow, modal) is retained for its intuitive mobile UX. Navigation logic has been completely rewritten to provide two clear user paths: a "soft reset" (back to uploader) and a "hard reset" (back to field selection), fixing the core UX issue with the back button. -->
+    <!-- Visualization & Content Choices: 
+        - Field Selection: Goal: Personalize. Method: Large, tappable cards for initial field choice.
+        - Resume Score Breakdown: Goal: Inform/Diagnose. Method: Interactive Radar Chart (Chart.js) with labels adapted to different fields.
+        - Job Matches & Skill Gap: Goal: Guide/Analyze. Method: A dedicated screen with filterable job cards and a modal for skill analysis. All content is now dynamically pulled from the field-specific dataset selected by the user. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        html, body {
+            height: 100%;
+            overflow: hidden;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+        .logo-gradient {
+            background: linear-gradient(45deg, #06b6d4, #0891b2);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .tab-active {
+            color: #06b6d4;
+        }
+        .accordion-content {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.3s ease-in-out;
+        }
+        .field-card-active {
+            border-color: #06b6d4;
+            background-color: #ecfeff;
+            transform: scale(1.05);
+        }
+         #skill-gap-modal {
+            transition: opacity 0.3s ease;
+        }
+        .modal-content {
+            transition: transform 0.3s ease;
+        }
+    </style>
+</head>
+<body class="text-slate-800 flex flex-col h-screen">
+
+    <!-- App Header -->
+    <header class="bg-white shadow-sm flex-shrink-0">
+        <div class="container mx-auto px-4 py-4 flex justify-center items-center">
+            <span class="text-2xl font-bold logo-gradient">SkillSync AI</span>
+        </div>
+    </header>
+
+    <!-- Main Content (Screens) -->
+    <main class="flex-grow overflow-y-auto pb-24">
+        
+        <!-- Analyzer Screen -->
+        <div id="analyzer-screen" class="app-screen p-4">
+            <div id="analyzer-content" class="max-w-3xl mx-auto">
+                
+                <!-- Step 1: Field Selection -->
+                <div id="field-selection-view">
+                    <div class="text-center mb-6">
+                        <h1 class="text-2xl font-bold">Welcome!</h1>
+                        <p class="text-slate-500 mt-1">First, select your engineering field.</p>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <button class="field-card text-left p-6 border-2 border-slate-200 rounded-lg transition-all duration-300" data-field="CS">
+                            <span class="text-4xl">💻</span><h3 class="text-lg font-bold mt-2">Computer Science & IT</h3><p class="text-sm text-slate-500">Software, Data, AI/ML</p>
+                        </button>
+                         <button class="field-card text-left p-6 border-2 border-slate-200 rounded-lg transition-all duration-300" data-field="ME">
+                            <span class="text-4xl">⚙️</span><h3 class="text-lg font-bold mt-2">Mechanical</h3><p class="text-sm text-slate-500">Design, Manufacturing, Thermal</p>
+                        </button>
+                        <button class="field-card text-left p-6 border-2 border-slate-200 rounded-lg transition-all duration-300" data-field="CE">
+                            <span class="text-4xl">🏗️</span><h3 class="text-lg font-bold mt-2">Civil</h3><p class="text-sm text-slate-500">Structural, Site, Transport</p>
+                        </button>
+                        <button class="field-card text-left p-6 border-2 border-slate-200 rounded-lg transition-all duration-300" data-field="EE">
+                            <span class="text-4xl">⚡</span><h3 class="text-lg font-bold mt-2">Electrical</h3><p class="text-sm text-slate-500">Power, Control, Electronics</p>
+                        </button>
+                         <button class="field-card text-left p-6 border-2 border-slate-200 rounded-lg transition-all duration-300" data-field="ChE">
+                            <span class="text-4xl">🧪</span><h3 class="text-lg font-bold mt-2">Chemical</h3><p class="text-sm text-slate-500">Process, Production, Safety</p>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Step 2: Uploader -->
+                <div id="uploader-view" class="hidden">
+                    <div class="text-center mb-6">
+                         <button id="back-to-field-select" class="text-sm text-cyan-600 mb-2">&larr; Change Field</button>
+                        <h1 class="text-2xl font-bold">Resume Analyzer</h1>
+                        <p class="text-slate-500 mt-1">Upload your <span id="field-display" class="font-bold"></span> resume.</p>
+                    </div>
+                    <label for="file-upload" class="cursor-pointer flex flex-col items-center justify-center border-2 border-dashed border-slate-300 rounded-lg p-10 text-center bg-slate-50 transition-all">
+                        <div class="text-5xl text-slate-400 mb-4">📄</div><h3 class="text-lg font-bold">Tap to upload file</h3><p class="text-sm text-slate-500 mt-1">PDF, DOCX, or Image</p>
+                    </label>
+                    <input id="file-upload" type="file" class="hidden" accept=".pdf,.docx,image/png,image/jpeg">
+                    <p id="file-name" class="text-center text-sm text-slate-500 mt-4 h-5"></p>
+                    <div class="text-center mt-4">
+                        <button id="analyze-btn" class="bg-slate-300 text-slate-500 font-bold py-3 px-10 rounded-full transition-all w-full" disabled>Analyze Resume</button>
+                    </div>
+                </div>
+
+                <!-- Step 3: Analysis -->
+                <div id="analysis-view" class="hidden text-center p-8">
+                    <h2 class="text-xl font-bold">Analyzing Your Resume...</h2>
+                    <p class="text-slate-500 mt-2">Our AI is scoring your content...</p>
+                    <div class="w-full bg-slate-200 rounded-full h-2.5 mt-6">
+                        <div id="progress-bar" class="bg-cyan-600 h-2.5 rounded-full" style="width: 0%"></div>
+                    </div>
+                    <button id="cancel-analysis-btn" class="mt-6 bg-slate-200 text-slate-700 font-semibold py-2 px-5 rounded-full hover:bg-slate-300 transition-all text-sm">Cancel</button>
+                </div>
+                
+                <!-- Step 4: Results -->
+                <div id="results-view" class="hidden">
+                     <div class="flex justify-between items-center mb-4">
+                            <div class="flex items-center gap-3">
+                                <button id="back-to-uploader-btn" class="text-2xl font-bold text-slate-500 hover:text-cyan-600 transition-colors">&larr;</button>
+                                <h2 class="text-2xl font-bold">Your Analysis</h2>
+                            </div>
+                            <button id="start-over-btn" class="bg-slate-200 text-slate-700 font-semibold py-2 px-4 rounded-full hover:bg-slate-300 transition-all text-sm">New Scan</button>
+                       </div>
+                     <div class="bg-white p-4 rounded-lg shadow-md border border-slate-100">
+                        <h3 class="text-lg font-semibold mb-2">Resume Score Breakdown</h3>
+                        <div class="w-full h-64 md:h-80 flex items-center justify-center"><canvas id="resumeScoreChart"></canvas></div>
+                     </div>
+                     <div class="bg-white p-4 rounded-lg shadow-md border border-slate-100 mt-4">
+                        <h3 class="text-lg font-semibold mb-2">Top Keywords to Add</h3><div id="keywords-list" class="flex flex-wrap gap-2 content-start"></div>
+                     </div>
+                      <div class="bg-white p-4 rounded-lg shadow-md border border-slate-100 mt-4">
+                        <h3 class="text-lg font-semibold mb-2">Identified Loopholes & Solutions</h3><div id="loopholes-list" class="space-y-2"></div>
+                     </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="jobs-screen" class="app-screen p-4 hidden">
+             <div class="max-w-3xl mx-auto">
+                <h1 class="text-2xl font-bold mb-4">Job Matches</h1>
+                <div class="flex flex-col sm:flex-row gap-4 mb-4">
+                    <input type="text" id="job-search" placeholder="Search jobs..." class="w-full border border-slate-300 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-cyan-500 focus:outline-none">
+                    <select id="job-sort" class="w-full border border-slate-300 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-cyan-500 focus:outline-none">
+                        <option value="match">Sort by Best Match</option><option value="title">Sort by Title (A-Z)</option>
+                    </select>
+                </div>
+                <div id="jobs-list" class="space-y-4"></div>
+             </div>
+        </div>
+
+        <div id="companies-screen" class="app-screen p-4 hidden">
+            <div class="max-w-3xl mx-auto">
+                 <h1 class="text-2xl font-bold mb-4">Connect with Top Companies</h1>
+                 <div id="company-list" class="grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
+            </div>
+        </div>
+    </main>
+
+    <nav class="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 flex justify-around flex-shrink-0 z-50">
+        <button class="tab-btn flex-1 flex flex-col items-center justify-center p-3 text-sm tab-active" data-screen="analyzer-screen">
+            <span class="text-2xl">📊</span><span>Analyzer</span>
+        </button>
+        <button class="tab-btn flex-1 flex flex-col items-center justify-center p-3 text-sm text-slate-500" data-screen="jobs-screen">
+            <span class="text-2xl">💼</span><span>Jobs</span>
+        </button>
+        <button class="tab-btn flex-1 flex flex-col items-center justify-center p-3 text-sm text-slate-500" data-screen="companies-screen">
+            <span class="text-2xl">🏢</span><span>Companies</span>
+        </button>
+    </nav>
+
+    <div id="skill-gap-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 hidden z-50 opacity-0">
+        <div class="modal-content bg-white w-full max-w-2xl rounded-lg shadow-xl transform scale-95">
+            <div class="p-4 border-b">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <h2 id="modal-job-title" class="text-xl font-bold">Skill Gap Analysis</h2>
+                        <p id="modal-job-company" class="text-slate-500 text-sm"></p>
+                    </div>
+                    <button id="close-modal-btn" class="text-3xl text-slate-400 hover:text-slate-600">&times;</button>
+                </div>
+            </div>
+            <div class="p-4 max-h-[60vh] overflow-y-auto">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <h3 class="font-semibold text-emerald-600 mb-2">✅ Your Matched Skills</h3>
+                        <ul id="modal-skills-have" class="list-disc list-inside space-y-1 text-slate-700 text-sm"></ul>
+                    </div>
+                    <div>
+                        <h3 class="font-semibold text-amber-600 mb-2">⚠️ Skills to Add</h3>
+                        <div id="modal-skills-gap" class="space-y-3"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const fileInput = document.getElementById('file-upload'), fileNameEl = document.getElementById('file-name'), analyzeBtn = document.getElementById('analyze-btn'), uploaderView = document.getElementById('uploader-view'), analysisView = document.getElementById('analysis-view'), resultsView = document.getElementById('results-view'), progressBar = document.getElementById('progress-bar'), startOverBtn = document.getElementById('start-over-btn'), loopholesList = document.getElementById('loopholes-list'), jobsList = document.getElementById('jobs-list'), companyList = document.getElementById('company-list'), keywordsList = document.getElementById('keywords-list'), jobSearch = document.getElementById('job-search'), jobSort = document.getElementById('job-sort'), skillGapModal = document.getElementById('skill-gap-modal'), closeModalBtn = document.getElementById('close-modal-btn'), modalJobTitle = document.getElementById('modal-job-title'), modalJobCompany = document.getElementById('modal-job-company'), modalSkillsHave = document.getElementById('modal-skills-have'), modalSkillsGap = document.getElementById('modal-skills-gap'), cancelAnalysisBtn = document.getElementById('cancel-analysis-btn'), fieldSelectionView = document.getElementById('field-selection-view'), backToFieldSelectBtn = document.getElementById('back-to-field-select'), fieldDisplay = document.getElementById('field-display'), backToUploaderBtn = document.getElementById('back-to-uploader-btn');
+            const tabBtns = document.querySelectorAll('.tab-btn'), screens = document.querySelectorAll('.app-screen'), fieldCards = document.querySelectorAll('.field-card');
+            
+            let scoreChart, analysisInterval, currentField;
+            
+            const datasets = {
+                CS: {
+                    fullName: "Computer Science",
+                    loopholes: [{ loophole: "Generic Project Descriptions", solution: "Detail your role, the tech stack used (e.g., React, Node.js, AWS), and the problem your project solved. Link to a live demo or GitHub repo." },{ loophole: "Missing Quantifiable Achievements", solution: "Instead of 'Wrote code', use 'Improved API response time by 30% by optimizing database queries'." },{ loophole: "Outdated or Irrelevant Skills", solution: "Focus on modern, in-demand technologies. Remove skills like C++, unless applying for specific roles like game development or embedded systems." }],
+                    jobs: [{ id: 1, title: "Software Engineer", company: "Infosys", match: 92, requiredSkills: ["Java", "Spring Boot", "SQL", "Cloud", "Agile"] },{ id: 2, title: "Data Scientist", company: "TCS", match: 85, requiredSkills: ["Python", "Machine Learning", "Statistics", "Pandas", "SQL"] },{ id: 3, title: "Cloud Engineer", company: "Wipro", match: 78, requiredSkills: ["AWS", "Azure", "Docker", "Kubernetes", "Terraform"] }],
+                    skills: ["Java", "SQL", "Python", "Agile"],
+                    keywords: ["Spring Boot", "Cloud", "Machine Learning", "Pandas", "AWS", "Docker"],
+                    companies: [{ name: "Google", desc: "A multinational technology company focusing on search engine technology...", url: "https://careers.google.com/" },{ name: "Microsoft", desc: "A global leader in software, services, devices, and solutions...", url: "https://careers.microsoft.com/" },{ name: "Amazon", desc: "A global tech company with a focus on e-commerce, cloud computing...", url: "https://www.amazon.jobs/" },{ name: "Infosys", desc: "An Indian multinational that provides business consulting, IT and outsourcing...", url: "https://www.infosys.com/careers/"}]
+                },
+                ME: {
+                    fullName: "Mechanical",
+                    loopholes: [{ loophole: "Lack of Hands-on Project Details", solution: "Elaborate on your academic and personal projects. Describe the objective, your role, the tools you used (e.g., SolidWorks, Ansys), and the outcome." },{ loophole: "Generic Skill Section", solution: "Be specific. Instead of 'CAD Software', list 'AutoCAD, SolidWorks, CATIA'. Instead of 'Analysis', list 'Finite Element Analysis (FEA), Computational Fluid Dynamics (CFD)'." },{ loophole: "No Mention of Industry Standards", solution: "Show your knowledge of real-world practices. Mention standards like Geometric Dimensioning & Tolerancing (GD&T), Six Sigma, or ISO 9001 if you have exposure to them." }],
+                    jobs: [{ id: 1, title: "Design Engineer", company: "Tata Motors", match: 94, requiredSkills: ["SolidWorks", "AutoCAD", "GD&T", "FEA", "Teamwork"] },{ id: 2, title: "Manufacturing Engineer", company: "L&T", match: 88, requiredSkills: ["Six Sigma", "AutoCAD", "Process Improvement", "Lean Manufacturing", "Thermodynamics"] },{ id: 3, title: "Thermal Engineer", company: "Siemens", match: 81, requiredSkills: ["Ansys", "CFD", "Thermodynamics", "Heat Transfer", "SolidWorks"] }],
+                    skills: ["AutoCAD", "Thermodynamics", "Teamwork", "FEA", "SolidWorks"],
+                    keywords: ["GD&T", "Six Sigma", "Lean Manufacturing", "Ansys", "CFD"],
+                    companies: [{ name: "Tata Motors", desc: "India's largest automobile manufacturer...", url: "https://www.tatamotors.com/careers/" },{ name: "Larsen & Toubro", desc: "An Indian multinational conglomerate engaged in technology, engineering...", url: "https://www.larsentoubro.com/corporate/careers/" },{ name: "Siemens", desc: "A German multinational conglomerate corporation and the largest industrial...", url: "https://www.siemens.com/in/en/company/jobs.html" },{ name: "Mahindra & Mahindra", desc: "An Indian multinational automotive manufacturing corporation...", url: "https://www.mahindra.com/careers" }]
+                },
+                CE: {
+                    fullName: "Civil",
+                    loopholes: [{ loophole: "Project Scale is Unclear", solution: "Quantify your projects. Mention budget size (e.g., '₹5 Cr residential project'), dimensions, or materials volume to show the scale of your experience." },{ loophole: "Ignoring Design Codes", solution: "Explicitly state your familiarity with Indian Standard (IS) codes like IS 456 for concrete or IS 800 for steel. This is critical for design roles." },{ loophole: "Software Skills Too Vague", solution: "Don't just say 'AutoCAD'. Specify 'AutoCAD Civil 3D for road design' or 'STAAD.Pro for structural analysis'." }],
+                    jobs: [{ id: 1, title: "Site Engineer", company: "L&T Construction", match: 91, requiredSkills: ["AutoCAD", "Project Management", "Surveying", "Billing", "IS Codes"] },{ id: 2, title: "Structural Design Engineer", company: "Afcons", match: 86, requiredSkills: ["STAAD.Pro", "ETABS", "AutoCAD", "IS Codes", "Concrete Design"] },{ id: 3, title: "Transport Engineer", company: "Gammon India", match: 79, requiredSkills: ["AutoCAD Civil 3D", "MX Road", "Surveying", "Project Management"] }],
+                    skills: ["AutoCAD", "Surveying", "IS Codes", "Project Management"],
+                    keywords: ["STAAD.Pro", "ETABS", "Billing", "AutoCAD Civil 3D", "Concrete Design"],
+                    companies: [{ name: "L&T Construction", desc: "The construction arm of Larsen & Toubro...", url: "https://www.larsentoubro.com/corporate/careers/" },{ name: "Afcons Infrastructure", desc: "A construction and engineering company based in Mumbai...", url: "https://www.afcons.com/careers" },{ name: "Gammon India", desc: "One of the largest civil engineering construction companies in India...", url: "http://www.gammonindia.com/careers/" },{ name: "Shapoorji Pallonji", desc: "An Indian conglomerate company, with interests in construction, real estate...", url: "https://www.shapoorjipallonji.com/careers" }]
+                },
+                EE: {
+                    fullName: "Electrical",
+                    loopholes: [{ loophole: "No Mention of PLCs/SCADA", solution: "For automation or control systems roles, experience with PLC programming (e.g., Siemens, Allen-Bradley) and SCADA systems is essential. Add any projects or lab work." },{ loophole: "Power Systems Knowledge is Generic", solution: "Specify your expertise. Mention areas like 'Load Flow Analysis', 'Short Circuit Studies', or software like 'ETAP' or 'MATLAB/Simulink'." },{ loophole: "Ignoring Safety Standards", solution: "Show you are safety-conscious by mentioning knowledge of Indian Electricity (IE) Rules or standards like ISO 45001." }],
+                    jobs: [{ id: 1, title: "Electrical Design Engineer", company: "ABB", match: 93, requiredSkills: ["AutoCAD Electrical", "ETAP", "PLC", "Dialux", "IE Rules"] },{ id: 2, title: "Control Systems Engineer", company: "Honeywell", match: 87, requiredSkills: ["PLC", "SCADA", "MATLAB", "Control Theory", "Automation"] },{ id: 3, title: "Power Systems Engineer", company: "Schneider Electric", match: 82, requiredSkills: ["ETAP", "PSCAD", "MATLAB", "Power Flow", "Protection"] }],
+                    skills: ["AutoCAD Electrical", "PLC", "MATLAB", "IE Rules"],
+                    keywords: ["ETAP", "SCADA", "Control Theory", "Automation", "PSCAD"],
+                    companies: [{ name: "ABB", desc: "A Swiss-Swedish multinational corporation with a focus on robotics, power...", url: "https://global.abb/group/en/careers" },{ name: "Honeywell", desc: "An American multinational conglomerate that produces a variety of commercial...", url: "https://careers.honeywell.com/us/en" },{ name: "Schneider Electric", desc: "A French multinational company providing energy and automation digital solutions...", url: "https://www.se.com/in/en/about-us/careers/overview.jsp" },{ name: "Havells", desc: "A leading Fast Moving Electrical Goods (FMEG) Company with an extensive...", url: "https://www.havells.com/en/discover-havells/career.html" }]
+                },
+                ChE: {
+                    fullName: "Chemical",
+                    loopholes: [{ loophole: "Lack of Process Simulation Software", solution: "Mention specific software like Aspen HYSYS or Aspen Plus. Detail a project where you used it to model a process unit." },{ loophole: "Ignoring Safety Knowledge", solution: "Safety is paramount. Mention knowledge of HAZOP, LOPA, or Process Safety Management (PSM) principles." },{ loophole: "Vague Internship Duties", solution: "Quantify your internship tasks. Instead of 'Assisted with production', write 'Monitored reactor temperature and pressure, contributing to a 5% improvement in yield'." }],
+                    jobs: [{ id: 1, title: "Process Engineer", company: "Reliance Industries", match: 95, requiredSkills: ["Aspen HYSYS", "HAZOP", "P&ID", "Heat Transfer", "Mass Transfer"] },{ id: 2, title: "Production Engineer", company: "UPL", match: 89, requiredSkills: ["Mass Transfer", "Process Control", "Safety", "PSM", "P&ID"] },{ id: 3, title: "Safety Engineer", company: "BASF", match: 84, requiredSkills: ["HAZOP", "LOPA", "PSM", "Safety Audits", "Root Cause Analysis"] }],
+                    skills: ["P&ID", "Mass Transfer", "HAZOP", "Safety"],
+                    keywords: ["Aspen HYSYS", "Process Control", "PSM", "LOPA", "Heat Transfer"],
+                    companies: [{ name: "Reliance Industries", desc: "An Indian multinational conglomerate company, with diverse businesses...", url: "https://careers.ril.com/" },{ name: "UPL Limited", desc: "An Indian multinational company that manufactures and markets agrochemicals...", url: "https://www.upl-ltd.com/work-with-us" },{ name: "BASF", desc: "A German multinational chemical company and the largest chemical producer...", url: "https://www.basf.com/in/en/careers.html" },{ name: "Dow Chemical", desc: "An American multinational chemical corporation...", url: "https://corporate.dow.com/en-us/careers.html" }]
+                }
+            };
+            
+            function init() {
+                addEventListeners();
+                showAnalyzerView('field-selection-view');
+            }
+
+            function addEventListeners() {
+                fieldCards.forEach(card => card.addEventListener('click', () => selectField(card.dataset.field)));
+                tabBtns.forEach(btn => btn.addEventListener('click', () => showScreen(btn.dataset.screen)));
+                fileInput.addEventListener('change', handleFileSelect);
+                analyzeBtn.addEventListener('click', startAnalysis);
+                cancelAnalysisBtn.addEventListener('click', cancelAnalysis);
+                startOverBtn.addEventListener('click', resetToFieldSelection);
+                backToFieldSelectBtn.addEventListener('click', resetToFieldSelection);
+                backToUploaderBtn.addEventListener('click', resetToUploader);
+                jobSearch.addEventListener('input', filterAndSortJobs);
+                jobSort.addEventListener('change', filterAndSortJobs);
+                closeModalBtn.addEventListener('click', closeModal);
+                skillGapModal.addEventListener('click', (e) => {
+                    if (e.target === skillGapModal) closeModal();
+                });
+            }
+
+            function selectField(field) {
+                currentField = field;
+                const data = datasets[currentField];
+                fieldDisplay.textContent = data.fullName;
+                
+                fieldCards.forEach(c => c.classList.remove('field-card-active'));
+                document.querySelector(`.field-card[data-field="${field}"]`).classList.add('field-card-active');
+                
+                setTimeout(() => {
+                    showAnalyzerView('uploader-view');
+                    populateAllDynamicContent();
+                }, 300);
+            }
+
+            function populateAllDynamicContent() {
+                if (!currentField) return;
+                filterAndSortJobs();
+                populateCompanyList();
+            }
+
+            function showScreen(screenId) {
+                screens.forEach(s => s.classList.add('hidden'));
+                document.getElementById(screenId).classList.remove('hidden');
+
+                tabBtns.forEach(b => {
+                    b.classList.toggle('tab-active', b.dataset.screen === screenId);
+                    b.classList.toggle('text-slate-500', b.dataset.screen !== screenId);
+                });
+            }
+            
+            function showAnalyzerView(viewId) {
+                [fieldSelectionView, uploaderView, analysisView, resultsView].forEach(v => v.classList.add('hidden'));
+                document.getElementById(viewId).classList.remove('hidden');
+            }
+
+            function handleFileSelect() {
+                if (fileInput.files.length > 0) {
+                    fileNameEl.textContent = `File: ${fileInput.files[0].name}`;
+                    analyzeBtn.disabled = false;
+                    analyzeBtn.classList.remove('bg-slate-300', 'text-slate-500');
+                    analyzeBtn.classList.add('bg-cyan-600', 'text-white');
+                }
+            }
+            
+            function startAnalysis() {
+                showAnalyzerView('analysis-view');
+                let progress = 0;
+                progressBar.style.width = '0%';
+
+                analysisInterval = setInterval(() => {
+                    progress += 5;
+                    progressBar.style.width = `${progress}%`;
+                    if (progress >= 100) {
+                        clearInterval(analysisInterval);
+                        setTimeout(() => {
+                            showAnalyzerView('results-view');
+                            populateResults();
+                        }, 500);
+                    }
+                }, 150);
+            }
+
+            function cancelAnalysis() {
+                 clearInterval(analysisInterval);
+                 resetToUploader();
+            }
+
+            function resetToUploader() {
+                showAnalyzerView('uploader-view');
+                fileInput.value = '';
+                fileNameEl.textContent = '';
+                analyzeBtn.disabled = true;
+                analyzeBtn.classList.add('bg-slate-300', 'text-slate-500');
+                analyzeBtn.classList.remove('bg-cyan-600', 'text-white');
+            }
+            
+            function resetToFieldSelection() {
+                showAnalyzerView('field-selection-view');
+                // Reset file input state from resetToUploader
+                fileInput.value = '';
+                fileNameEl.textContent = '';
+                analyzeBtn.disabled = true;
+                analyzeBtn.classList.add('bg-slate-300', 'text-slate-500');
+                analyzeBtn.classList.remove('bg-cyan-600', 'text-white');
+                // Reset field selection state
+                currentField = null;
+                fieldCards.forEach(c => c.classList.remove('field-card-active'));
+            }
+
+            function populateResults() {
+                createScoreChart();
+                populateLoopholes();
+                populateKeywords();
+            }
+
+            function createScoreChart() {
+                const ctx = document.getElementById('resumeScoreChart').getContext('2d');
+                if (scoreChart) scoreChart.destroy();
+                scoreChart = new Chart(ctx, {
+                    type: 'radar',
+                    data: {
+                        labels: ['Clarity', 'Impact', 'Relevancy', 'Keywords', 'Tone'],
+                        datasets: [{
+                            label: 'Resume Score',
+                            data: [85, 70, 90, 75, 95], // This can be randomized or made dynamic later
+                            backgroundColor: 'rgba(6, 182, 212, 0.2)',
+                            borderColor: 'rgba(8, 145, 178, 1)',
+                            pointBackgroundColor: 'rgba(8, 145, 178, 1)',
+                            pointBorderColor: '#fff',
+                        }]
+                    },
+                    options: {
+                        responsive: true, maintainAspectRatio: false,
+                        scales: { r: { beginAtZero: true, max: 100, pointLabels: { font: { size: 11 } }, ticks: { backdropColor: 'transparent' } } },
+                        plugins: { legend: { display: false } }
+                    }
+                });
+            }
+
+            function populateLoopholes() {
+                const data = datasets[currentField].loopholes;
+                loopholesList.innerHTML = '';
+                data.forEach(({ loophole, solution }) => {
+                    const item = document.createElement('div');
+                    item.className = 'border border-slate-200 rounded-lg text-sm';
+                    item.innerHTML = `<button class="w-full flex justify-between items-center text-left p-3 hover:bg-slate-50"><span class="font-semibold">${loophole}</span><span class="text-lg text-cyan-600 transition-transform duration-300">+</span></button><div class="accordion-content"><p class="p-3 pt-0 text-slate-600">${solution}</p></div>`;
+                    loopholesList.appendChild(item);
+                    item.querySelector('button').addEventListener('click', (e) => {
+                        const content = e.currentTarget.nextElementSibling;
+                        const wasOpen = content.style.maxHeight;
+                        loopholesList.querySelectorAll('.accordion-content').forEach(el => el.style.maxHeight = null);
+                        loopholesList.querySelectorAll('button span:last-child').forEach(el => el.textContent = '+');
+                        if (!wasOpen) {
+                            content.style.maxHeight = content.scrollHeight + "px";
+                            e.currentTarget.querySelector('span:last-child').textContent = '-';
+                        }
+                    });
+                });
+            }
+            
+            function populateKeywords() {
+                const data = datasets[currentField].keywords;
+                keywordsList.innerHTML = '';
+                data.forEach(keyword => {
+                    const el = document.createElement('span');
+                    el.className = 'bg-cyan-100 text-cyan-800 text-xs font-medium px-2.5 py-1 rounded-full';
+                    el.textContent = keyword;
+                    keywordsList.appendChild(el);
+                });
+            }
+            
+            function filterAndSortJobs() {
+                if (!currentField) return;
+                const data = datasets[currentField].jobs;
+                const searchTerm = jobSearch.value.toLowerCase();
+                const sortBy = jobSort.value;
+
+                let filtered = data.filter(j => j.title.toLowerCase().includes(searchTerm) || j.company.toLowerCase().includes(searchTerm));
+                if (sortBy === 'match') filtered.sort((a, b) => b.match - a.match);
+                else if (sortBy === 'title') filtered.sort((a, b) => a.title.localeCompare(b.title));
+                
+                populateJobs(filtered);
+            }
+
+            function populateJobs(jobs) {
+                jobsList.innerHTML = '';
+                if (jobs.length === 0) {
+                    jobsList.innerHTML = `<p class="text-center text-slate-500 text-sm">No matching jobs found.</p>`;
+                    return;
+                }
+                jobs.forEach(job => {
+                    const card = document.createElement('div');
+                    card.className = 'bg-white border border-slate-200 rounded-lg p-3 flex justify-between items-center gap-2';
+                    card.innerHTML = `<div><h4 class="font-bold">${job.title}</h4><p class="text-slate-600 text-sm">${job.company}</p></div><div class="flex items-center gap-3"><div class="text-center"><p class="font-bold text-cyan-600 text-lg">${job.match}%</p><p class="text-xs text-slate-500">Match</p></div><button data-job-id="${job.id}" class="view-gap-btn bg-cyan-50 text-cyan-700 font-semibold py-2 px-3 rounded-lg hover:bg-cyan-100 transition-all text-sm">Gap</button></div>`;
+                    jobsList.appendChild(card);
+                });
+
+                document.querySelectorAll('.view-gap-btn').forEach(btn => btn.addEventListener('click', (e) => openModal(e.currentTarget.dataset.jobId)));
+            }
+
+            function populateCompanyList() {
+                 if (!currentField) return;
+                const data = datasets[currentField].companies;
+                companyList.innerHTML = '';
+                data.forEach(({ name, desc, url }) => {
+                    const card = document.createElement('a');
+                    card.href = url;
+                    card.target = "_blank";
+                    card.rel = "noopener noreferrer";
+                    card.className = "bg-white p-4 rounded-lg shadow-md border border-slate-100 flex flex-col gap-2";
+                    card.innerHTML = `<h3 class="text-lg font-bold text-slate-800">${name}</h3><p class="text-sm text-slate-600 flex-grow">${desc}</p><span class="font-semibold text-cyan-600 text-sm">Visit Careers →</span>`;
+                    companyList.appendChild(card);
+                });
+            }
+
+            function openModal(jobId) {
+                const job = datasets[currentField].jobs.find(j => j.id == jobId);
+                const userSkills = datasets[currentField].skills;
+                if (!job) return;
+
+                modalJobTitle.textContent = `${job.title}`;
+                modalJobCompany.textContent = job.company;
+
+                const skillsHave = job.requiredSkills.filter(s => userSkills.includes(s));
+                const skillsGap = job.requiredSkills.filter(s => !userSkills.includes(s));
+
+                modalSkillsHave.innerHTML = skillsHave.map(s => `<li>${s}</li>`).join('') || '<li>No matching skills found.</li>';
+                
+                modalSkillsGap.innerHTML = skillsGap.map(s => `<div class="bg-amber-50 p-2 rounded-lg text-sm"><p class="font-semibold text-amber-800">${s}</p><a href="https://www.coursera.org/search?query=${encodeURIComponent(s)}" target="_blank" rel="noopener noreferrer" class="text-xs text-cyan-700 hover:underline">Find a course →</a></div>`).join('') || '<p class="text-slate-500 text-sm">No skill gaps found!</p>';
+
+                skillGapModal.classList.remove('hidden');
+                setTimeout(() => {
+                    skillGapModal.classList.remove('opacity-0');
+                    skillGapModal.querySelector('.modal-content').classList.remove('scale-95');
+                }, 10);
+            }
+
+            function closeModal() {
+                skillGapModal.classList.add('opacity-0');
+                skillGapModal.querySelector('.modal-content').classList.add('scale-95');
+                setTimeout(() => skillGapModal.classList.add('hidden'), 300);
+            }
+
+            init();
+        });
+    </script>
+</body>
+</html>
